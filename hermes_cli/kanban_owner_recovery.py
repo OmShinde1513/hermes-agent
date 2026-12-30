@@ -294,16 +294,7 @@ def managed_run_exit_code(conn, task_id, worker_pid, claim_lock):
     the dispatcher's own worker, or the owner-side interpreter ``worker_bound`` recorded under
     that claim — ``session_kanban._record_worker_result`` writes the interpreter's pid, never the
     spawned submitter's ``tasks.worker_pid``."""
-    def latest(kind):
-        row = conn.execute(
-            "SELECT e.payload FROM task_events e JOIN tasks t ON t.current_run_id=e.run_id "
-            "WHERE t.id=? AND e.task_id=t.id AND e.kind=? ORDER BY e.id DESC LIMIT 1", (task_id, kind)).fetchone()
-        try:
-            payload = json.loads(row['payload']) if row else {}
-        except ValueError:
-            return {}
-        return payload if isinstance(payload, dict) else {}
-
-    result, bound = latest('worker_result'), latest('worker_bound')
+    result = _latest_run_event(conn, task_id, 'worker_result')
+    bound = _latest_run_event(conn, task_id, 'worker_bound')
     pids = {worker_pid, *([bound.get('pid')] if bound.get('claim_lock') == claim_lock else [])}
     return result.get('exit_code') if result.get('claim_lock') == claim_lock and result.get('pid') in pids else None

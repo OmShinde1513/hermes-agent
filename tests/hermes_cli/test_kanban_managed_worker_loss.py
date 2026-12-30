@@ -140,6 +140,21 @@ def test_a_killed_managed_worker_is_disposed_of_within_one_tick(board):
     assert row["last_failure_error"]
 
 
+@pytest.mark.parametrize("kind", ["worker_result", "worker_bound"])
+def test_null_worker_event_does_not_abort_crash_sweep(board, kind):
+    run_id = board.running("t_null", owner=False)
+    board.conn.execute(
+        "INSERT INTO task_events (task_id, run_id, kind, payload, created_at) "
+        "VALUES ('t_null', ?, ?, NULL, ?)", (run_id, kind, NOW),
+    )
+    board.conn.commit()
+
+    board.tick(failure_limit=2)
+
+    assert board.run(run_id)["outcome"] == "crashed"
+    assert board.state("t_null")["status"] == "ready"
+
+
 def test_a_killed_managed_worker_blocks_the_card_at_the_failure_limit(board):
     """The breaker covers this class: one loss short of the limit, the next loss blocks.
 
