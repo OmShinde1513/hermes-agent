@@ -1,11 +1,11 @@
 """The create-retry rules the store applies when a local session's creation is retried: the request as the client sent it, the frozen-request comparison and the client-environment match under the rules frozen with the session.
-
-Standard library only.
 """
 
 from __future__ import annotations
 
 import json
+
+from persistence.core.errors import AuthorityRefusal
 
 
 # "PASS" is intentionally absent: it false-positives on BYPASS_CACHE /
@@ -86,7 +86,15 @@ def _changed_request_fields(saved_json: str, retry_json: str) -> list[str]:
     """The keys whose values differ between the frozen request and the retry, as
     ``same_create_request`` compares them; empty when it matches. Names only: a value may be
     a credential, and the refusal that carries them is logged and framed to the client."""
-    saved_raw, retry_raw = json.loads(saved_json), json.loads(retry_json)
+    try:
+        saved_raw = json.loads(saved_json)
+    except (TypeError, ValueError) as exc:
+        raise AuthorityRefusal('storage_unavailable', field='request_json',
+                               detail='the stored request is not valid JSON') from exc
+    if not isinstance(saved_raw, dict):
+        raise AuthorityRefusal('storage_unavailable', field='request_json',
+                               detail='the stored request is not a JSON object')
+    retry_raw = json.loads(retry_json)
     derived = saved_raw.get('route_derived')
     saved = client_request(saved_json, derived)
     retry = client_request(retry_json, derived)
